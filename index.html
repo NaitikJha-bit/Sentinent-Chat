@@ -1,0 +1,1629 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Aether - Premium Group Chat Matrix</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght=300;400;500;600;700&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    
+    <style>
+        body {
+            font-family: 'Plus Jakarta Sans', sans-serif;
+            background: radial-gradient(circle at top left, #121829, #060814);
+            color: #f3f4f6;
+            overflow: hidden;
+            height: 100dvh;
+            width: 100vw;
+            transition: background 0.3s, color 0.3s;
+        }
+
+        body.light-theme {
+            background: radial-gradient(circle at top left, #f3f4f6, #e5e7eb);
+            color: #1f2937;
+        }
+
+        .glass-panel {
+            background: rgba(255, 255, 255, 0.03);
+            backdrop-filter: blur(16px);
+            -webkit-backdrop-filter: blur(16px);
+            border: 1px solid rgba(255, 255, 255, 0.07);
+        }
+        body.light-theme .glass-panel {
+            background: rgba(255, 255, 255, 0.6);
+            border: 1px solid rgba(0, 0, 0, 0.06);
+        }
+
+        .glass-card {
+            background: rgba(255, 255, 255, 0.02);
+            backdrop-filter: blur(8px);
+            border: 1px solid rgba(255, 255, 255, 0.05);
+            transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+        }
+        body.light-theme .glass-card {
+            background: rgba(0, 0, 0, 0.02);
+            border: 1px solid rgba(0, 0, 0, 0.04);
+        }
+
+        .glass-card:hover {
+            background: rgba(255, 255, 255, 0.05);
+            transform: translateY(-2px);
+        }
+        body.light-theme .glass-card:hover {
+            background: rgba(0, 0, 0, 0.04);
+        }
+
+        .glass-input {
+            background: rgba(0, 0, 0, 0.2);
+            border: 1px solid rgba(255, 255, 255, 0.1);
+            color: white;
+            transition: all 0.2s ease;
+        }
+        body.light-theme .glass-input {
+            background: rgba(255, 255, 255, 0.8);
+            border: 1px solid rgba(0, 0, 0, 0.1);
+            color: #1f2937;
+        }
+
+        .glass-input:focus {
+            outline: none;
+            border-color: var(--theme-color, #6366f1);
+            box-shadow: 0 0 0 2px rgba(99, 102, 241, 0.2);
+        }
+
+        ::-webkit-scrollbar { width: 5px; height: 5px; }
+        ::-webkit-scrollbar-track { background: transparent; }
+        ::-webkit-scrollbar-thumb { background: rgba(255, 255, 255, 0.1); border-radius: 99px; }
+        body.light-theme ::-webkit-scrollbar-thumb { background: rgba(0, 0, 0, 0.1); }
+
+        @keyframes messageIn {
+            from { opacity: 0; transform: translateY(12px); }
+            to { opacity: 1; transform: translateY(0); }
+        }
+        .animate-message { animation: messageIn 0.25s cubic-bezier(0.4, 0, 0.2, 1) forwards; }
+
+        .bubble-sent {
+            background: linear-gradient(135deg, var(--theme-color, #6366f1), var(--theme-color-dark, #4f46e5));
+            border-radius: 18px 18px 4px 18px;
+            box-shadow: 0 4px 15px rgba(99, 102, 241, 0.2);
+            color: white !important;
+            max-width: 70%;
+        }
+        .bubble-received {
+            background: rgba(255, 255, 255, 0.06);
+            border-radius: 18px 18px 18px 4px;
+            border: 1px solid rgba(255, 255, 255, 0.05);
+            max-width: 70%;
+        }
+        body.light-theme .bubble-received {
+            background: rgba(0, 0, 0, 0.05);
+            border: 1px solid rgba(0, 0, 0, 0.02);
+        }
+
+        .context-menu {
+            position: fixed; z-index: 100; min-width: 160px;
+            background: rgba(15, 22, 42, 0.95); backdrop-filter: blur(12px);
+            border: 1px solid rgba(255, 255, 255, 0.08); border-radius: 12px;
+            box-shadow: 0 10px 30px rgba(0,0,0,0.5); display: none;
+        }
+        body.light-theme .context-menu {
+            background: rgba(255, 255, 255, 0.98);
+            border: 1px solid rgba(0, 0, 0, 0.08);
+            box-shadow: 0 10px 30px rgba(0,0,0,0.1);
+        }
+        
+        .fade-in-image {
+            opacity: 0;
+            transition: opacity 0.3s ease-in-out;
+        }
+        .fade-in-image.loaded {
+            opacity: 1;
+        }
+        
+        #image-zoom-overlay {
+            transition: opacity 0.25s ease-out;
+        }
+        
+        .no-flicker {
+            transform: translateZ(0);
+            backface-visibility: hidden;
+        }
+    </style>
+</head>
+<body class="flex items-center justify-center p-0 md:p-4 no-flicker">
+    <script>
+        (function() {
+            const savedPref = localStorage.getItem('AETHER_THEME_DARK_LIGHT_PREF');
+            const systemPrefersLight = window.matchMedia('(prefers-color-scheme: light)').matches;
+            if (savedPref === 'light' || (!savedPref && systemPrefersLight)) {
+                document.body.classList.add('light-theme');
+            }
+        })();
+    </script>
+
+    <div id="connection-indicator" class="fixed top-2 left-1/2 transform -translate-x-1/2 z-50 text-[10px] uppercase font-bold tracking-widest px-3 py-1 rounded-full shadow-md transition-all duration-300 bg-amber-500/20 text-amber-300 border border-amber-500/30">
+        <i class="fa-solid fa-circle-nodes animate-pulse mr-1"></i>Connecting
+    </div>
+
+    <div id="image-zoom-overlay" class="hidden fixed inset-0 bg-black/95 z-[200] flex items-center justify-center p-4 opacity-0 cursor-zoom-out" onclick="closeImageZoomViewer()">
+        <img id="zoomed-image-render" src="" class="max-w-full max-h-full object-contain rounded-lg shadow-2xl transition-transform duration-300" alt="Zoomed view">
+        <button class="absolute top-4 right-4 w-10 h-10 rounded-full bg-white/10 text-white flex items-center justify-center hover:bg-white/20 transition text-lg" aria-label="Close zoom window"><i class="fa-solid fa-xmark"></i></button>
+    </div>
+
+    <div id="msg-context-menu" class="context-menu py-1 text-xs">
+        <button onclick="handleContextReply()" class="w-full text-left px-4 py-2 hover:bg-white/10 dark:hover:bg-black/5 flex items-center gap-2 text-gray-300 dark:text-gray-700" aria-label="Reply to message"><i class="fa-solid fa-reply"></i> Reply</button>
+        <button id="context-edit-btn" onclick="handleContextEdit()" class="w-full text-left px-4 py-2 hover:bg-white/10 dark:hover:bg-black/5 flex items-center gap-2 text-gray-300 dark:text-gray-700" aria-label="Edit message"><i class="fa-solid fa-pen"></i> Edit Message</button>
+        <button id="context-copy-btn" onclick="handleContextCopy()" class="w-full text-left px-4 py-2 hover:bg-white/10 dark:hover:bg-black/5 flex items-center gap-2 text-gray-300 dark:text-gray-700" aria-label="Copy text"><i class="fa-solid fa-copy"></i> Copy Text</button>
+        <button id="context-delete-btn" onclick="handleContextDelete()" class="w-full text-left px-4 py-2 hover:bg-red-500/20 text-red-400 flex items-center gap-2" aria-label="Delete message"><i class="fa-solid fa-trash"></i> Delete</button>
+    </div>
+
+    <div id="main-window" class="w-full h-[100dvh] md:h-[92dvh] md:max-w-6xl glass-panel md:rounded-3xl shadow-2xl flex overflow-hidden relative">
+        
+        <aside id="sidebar" class="w-full md:w-80 border-r border-white/5 dark:border-black/10 flex flex-col shrink-0 h-full">
+            <div class="p-4 border-b border-white/5 dark:border-black/10 flex items-center justify-between shrink-0">
+                <div class="flex items-center gap-3 min-w-0">
+                    <div class="w-10 h-10 rounded-full bg-gradient-to-tr from-indigo-500 to-purple-500 p-[2px] relative shrink-0">
+                        <img id="user-profile-img" src="https://images.unsplash.com/photo-1535713875002-d1d0cf377fde?auto=format&fit=crop&w=100&q=80" class="w-full h-full object-cover rounded-full" alt="Profile">
+                        <span id="user-status-dot" class="absolute bottom-0 right-0 w-3 h-3 bg-emerald-500 border-2 border-slate-900 rounded-full shadow-lg"></span>
+                    </div>
+                    <div class="min-w-0 flex-1">
+                        <h2 id="user-display-name" class="text-sm font-semibold tracking-wide truncate">Matrix User</h2>
+                        <p id="user-username" class="text-xs text-gray-400 truncate">@username</p>
+                    </div>
+                </div>
+                <div class="flex gap-1 shrink-0 ml-2">
+                    <button onclick="toggleTheme()" class="w-8 h-8 rounded-xl flex items-center justify-center glass-card text-gray-400 hover:text-white dark:hover:text-gray-900" title="Toggle Theme" aria-label="Toggle display theme">
+                        <i id="theme-icon" class="fa-solid fa-moon text-xs"></i>
+                    </button>
+                    <button onclick="openModal('edit-profile-modal')" class="w-8 h-8 rounded-xl flex items-center justify-center glass-card text-gray-400 hover:text-indigo-400" title="Settings" aria-label="Open settings dashboard">
+                        <i class="fa-solid fa-user-gear text-xs"></i>
+                    </button>
+                </div>
+            </div>
+
+            <div class="p-4 space-y-3 shrink-0">
+                <div class="relative">
+                    <i class="fa-solid fa-magnifying-glass absolute left-3 top-3 text-xs text-gray-400"></i>
+                    <input type="text" id="group-search" placeholder="Search clusters..." class="w-full glass-input pl-9 pr-4 py-2 text-sm rounded-xl" aria-label="Search groups">
+                </div>
+                <div class="flex gap-2">
+                    <button onclick="openModal('create-group-modal')" class="flex-1 py-2 px-3 rounded-xl bg-indigo-600/20 border border-indigo-500/30 hover:bg-indigo-600/40 text-indigo-300 font-medium text-xs transition flex items-center justify-center gap-1.5" aria-label="Create a new cluster node">
+                        <i class="fa-solid fa-plus"></i> New Group
+                    </button>
+                    <button onclick="openModal('join-group-modal')" class="flex-1 py-2 px-3 rounded-xl glass-card text-gray-300 dark:text-gray-700 font-medium text-xs transition flex items-center justify-center gap-1.5" aria-label="Join via access code">
+                        <i class="fa-solid fa-qrcode"></i> Join Code
+                    </button>
+                </div>
+            </div>
+
+            <div class="flex-1 overflow-y-auto px-2 pb-4 space-y-1" id="groups-container">
+                <div id="groups-loading" class="text-center p-4 text-xs text-gray-400"><i class="fa-solid fa-circle-notch animate-spin mr-1.5"></i>Syncing groups...</div>
+            </div>
+        </aside>
+
+        <main id="chat-window" class="hidden md:flex flex-1 flex-col bg-black/20 dark:bg-white/5 relative h-full overflow-hidden">
+            
+            <div id="empty-chat-state" class="absolute inset-0 flex flex-col items-center justify-center p-8 text-center z-10 bg-slate-950/40 dark:bg-gray-100/60 backdrop-blur-sm">
+                <div class="w-24 h-24 rounded-full bg-indigo-600/10 border border-indigo-500/20 flex items-center justify-center mb-4 text-indigo-400 animate-pulse">
+                    <i class="fa-solid fa-comments text-4xl"></i>
+                </div>
+                <h3 class="text-lg font-bold text-white dark:text-gray-900">No Cluster Engaged</h3>
+                <p class="text-sm text-gray-400 dark:text-gray-600 max-w-sm mt-1">Select an active chat channel from the panel matrix to begin communication tracking logs.</p>
+            </div>
+
+            <header class="p-4 border-b border-white/5 dark:border-black/10 flex items-center justify-between glass-panel z-20 shrink-0">
+                <div class="flex items-center gap-3 min-w-0 flex-1">
+                    <button onclick="backToSidebar()" class="md:hidden w-9 h-9 rounded-xl flex items-center justify-center glass-card text-gray-300 dark:text-gray-700 mr-1 shrink-0" aria-label="Back to listing sidebar">
+                        <i class="fa-solid fa-chevron-left text-sm"></i>
+                    </button>
+                    <div class="w-10 h-10 rounded-xl bg-gradient-to-br from-indigo-600 to-purple-600 flex items-center justify-center text-white font-bold text-sm shadow-md shrink-0" id="active-group-avatar">DO</div>
+                    <div class="min-w-0 flex-1">
+                        <h2 class="text-sm font-bold text-white dark:text-gray-900 tracking-wide truncate" id="active-group-name">-</h2>
+                        <p class="text-xs text-gray-400 dark:text-gray-500 flex items-center gap-1.5 mt-0.5 truncate">
+                            <span class="inline-block w-1.5 h-1.5 bg-emerald-400 rounded-full shrink-0"></span>
+                            <span id="active-group-status" class="truncate">Selecting Node...</span>
+                        </p>
+                    </div>
+                </div>
+                <div class="flex items-center gap-2 shrink-0 ml-2">
+                    <div class="relative hidden sm:block">
+                        <i class="fa-solid fa-search absolute left-3 top-2.5 text-xs text-gray-400"></i>
+                        <input type="text" id="msg-search-input" placeholder="Search text..." class="glass-input pl-8 pr-3 py-1.5 text-xs rounded-lg w-40 focus:w-56 transition-all" aria-label="Search chat feed logs">
+                    </div>
+                    <button onclick="toggleInfoPanel()" class="w-9 h-9 rounded-xl flex items-center justify-center glass-card text-gray-300 dark:text-gray-700 hover:text-white dark:hover:text-black" aria-label="Toggle details panel">
+                        <i class="fa-solid fa-circle-info text-xs"></i>
+                    </button>
+                </div>
+            </header>
+
+            <div class="flex-1 overflow-y-auto p-4 space-y-3 relative min-h-0" id="chat-feed" scroll-behavior="auto"></div>
+
+            <div id="typing-container" class="px-6 py-1.5 text-xs text-indigo-400 flex items-center gap-2 bg-black/10 shrink-0 transition-opacity opacity-0 pointer-events-none">
+                <i class="fa-solid fa-circle-notch animate-spin"></i> <span id="typing-text">Someone is typing...</span>
+            </div>
+
+            <div id="reply-preview-bar" class="hidden px-4 py-2 border-t border-white/5 dark:border-black/10 bg-white/5 dark:bg-black/5 flex items-center justify-between text-xs shrink-0">
+                <div class="flex items-center gap-2 border-l-2 border-indigo-500 l-2 truncate flex-1">
+                    <span class="font-semibold text-indigo-400 shrink-0" id="reply-user-label">Reply:</span>
+                    <span class="text-gray-300 dark:text-gray-700 truncate" id="reply-text-label">-</span>
+                </div>
+                <button onclick="cancelReplyState()" class="text-gray-400 hover:text-white dark:hover:text-black ml-2" aria-label="Cancel reply action"><i class="fa-solid fa-xmark"></i></button>
+            </div>
+
+            <div id="media-preview-bar" class="hidden px-4 py-3 border-t border-white/5 dark:border-black/10 bg-slate-900/60 dark:bg-gray-200/90 flex flex-wrap gap-3 items-center shrink-0">
+                <div class="relative w-16 h-16 rounded-lg overflow-hidden border border-white/20 dynamic-image-preview hidden">
+                    <img id="file-img-render" class="w-full h-full object-cover" src="" alt="File preview container asset">
+                </div>
+                <div class="flex-1 min-w-0 font-medium text-xs text-gray-300 dark:text-gray-800 flex items-center gap-2 bg-white/5 p-2 rounded-xl border border-white/5">
+                    <i class="fa-solid fa-file-invoice text-indigo-400 text-lg"></i>
+                    <div class="truncate">
+                        <p id="file-name-render" class="truncate text-white dark:text-gray-900 font-semibold">-</p>
+                        <p id="file-size-render" class="text-[10px] text-gray-400 dark:text-gray-500">-</p>
+                    </div>
+                </div>
+                <button onclick="clearMediaIngestion()" class="w-8 h-8 rounded-xl bg-red-500/20 text-red-400 hover:bg-red-500/40 text-xs transition" aria-label="Delete selected file attachment"><i class="fa-solid fa-trash"></i></button>
+            </div>
+
+            <footer class="p-4 border-t border-white/5 dark:border-black/10 glass-panel relative z-20 shrink-0 pb-safe">
+                <form id="message-form" class="flex items-center gap-3" onsubmit="return false;">
+                    <input type="file" id="media-file-picker" class="hidden" onchange="processMediaFile(this)">
+                    <button type="button" onclick="document.getElementById('media-file-picker').click()" class="w-10 h-10 rounded-xl flex items-center justify-center glass-card text-gray-400 hover:text-white dark:hover:text-black transition shrink-0" title="Attach Assets" aria-label="Select local system attachment file">
+                        <i class="fa-solid fa-paperclip"></i>
+                    </button>
+                    
+                    <div class="flex-1 relative flex items-center min-w-0">
+                        <textarea id="input-message" rows="1" placeholder="Type a message..." class="w-full glass-input py-2.5 pl-4 pr-12 rounded-xl text-sm resize-none overflow-y-auto" autocomplete="off" aria-label="Write text content payload statement"></textarea>
+                        
+                        <div class="absolute right-3 flex items-center gap-1.5">
+                            <button type="button" id="emoji-trigger-btn" onclick="toggleEmojiDropdown(event)" class="text-gray-400 hover:text-white dark:hover:text-black transition" aria-label="Open emoji asset drawer">
+                                <i class="fa-regular fa-face-smile text-base"></i>
+                            </button>
+                            <div id="emoji-dropdown-box" class="hidden absolute bottom-12 right-0 bg-slate-950/95 dark:bg-gray-100 border border-white/10 dark:border-black/10 rounded-2xl p-3 grid grid-cols-5 gap-2 w-52 shadow-2xl z-50 backdrop-blur-xl">
+                                <button type="button" onclick="appendEmoji('😀')" class="text-base hover:scale-125 transition text-center focus:outline-none">😀</button>
+                                <button type="button" onclick="appendEmoji('😂')" class="text-base hover:scale-125 transition text-center focus:outline-none">😂</button>
+                                <button type="button" onclick="appendEmoji('🔥')" class="text-base hover:scale-125 transition text-center focus:outline-none">🔥</button>
+                                <button type="button" onclick="appendEmoji('🚀')" class="text-base hover:scale-125 transition text-center focus:outline-none">🚀</button>
+                                <button type="button" onclick="appendEmoji('👍')" class="text-base hover:scale-125 transition text-center focus:outline-none">👍</button>
+                                <button type="button" onclick="appendEmoji('🎉')" class="text-base hover:scale-125 transition text-center focus:outline-none">🎉</button>
+                                <button type="button" onclick="appendEmoji('❤️')" class="text-base hover:scale-125 transition text-center focus:outline-none">❤️</button>
+                                <button type="button" onclick="appendEmoji('👀')" class="text-base hover:scale-125 transition text-center focus:outline-none">👀</button>
+                                <button type="button" onclick="appendEmoji('✨')" class="text-base hover:scale-125 transition text-center focus:outline-none">✨</button>
+                                <button type="button" onclick="appendEmoji('💯')" class="text-base hover:scale-125 transition text-center focus:outline-none">💯</button>
+                            </div>
+                        </div>
+                    </div>
+
+                    <button type="button" id="submit-btn-node" onclick="window.processGlobalFormSubmissionEventPipeline()" class="w-10 h-10 rounded-xl flex items-center justify-center bg-indigo-600 hover:bg-indigo-500 text-white transition shadow-lg shadow-indigo-600/30 shrink-0" aria-label="Commit pipeline message packet">
+                        <i class="fa-solid fa-paper-plane text-xs"></i>
+                    </button>
+                </form>
+            </footer>
+        </main>
+
+        <aside id="info-panel" class="w-0 overflow-hidden border-l border-white/5 dark:border-black/10 flex flex-col bg-black/10 dark:bg-white/5 transition-all duration-300 shrink-0 relative z-20 h-full">
+            <div class="p-4 border-b border-white/5 dark:border-black/10 flex items-center justify-between min-w-[288px] shrink-0">
+                <h3 class="text-sm font-bold tracking-wide">Group Details</h3>
+                <button onclick="toggleInfoPanel()" class="text-gray-400 hover:text-white dark:hover:text-black" aria-label="Dismiss info deck panel"><i class="fa-solid fa-xmark"></i></button>
+            </div>
+            <div class="p-4 text-center border-b border-white/5 dark:border-black/10 min-w-[288px] shrink-0">
+                <div class="w-16 h-16 rounded-2xl bg-gradient-to-br from-indigo-600 to-purple-600 flex items-center justify-center text-white font-bold text-xl mx-auto shadow-xl" id="info-panel-avatar">DO</div>
+                <h4 class="text-base font-bold mt-3 text-white dark:text-gray-900 truncate px-2" id="info-panel-name">-</h4>
+                <p class="text-xs text-gray-400 dark:text-gray-600 mt-1 px-4 truncate" id="info-panel-desc">-</p>
+                <p class="text-[11px] text-indigo-400 mt-1 font-mono" id="info-panel-count">0 Sync Nodes Connected</p>
+            </div>
+            <div class="p-4 flex-1 overflow-y-auto space-y-4 min-w-[288px]">
+                <div>
+                    <h5 class="text-xs font-bold uppercase tracking-wider text-gray-400 dark:text-gray-500 mb-2">Cluster Invitation Hash</h5>
+                    <div class="p-2.5 bg-white/5 dark:bg-black/5 border border-white/5 dark:border-black/5 rounded-xl flex items-center justify-between gap-2">
+                        <span class="text-xs font-mono text-indigo-300 truncate" id="info-panel-hash-lbl">-</span>
+                        <button onclick="copyJoinCodeHash()" class="text-xs text-gray-400 hover:text-white dark:hover:text-black p-1 glass-card rounded-md shrink-0" aria-label="Copy access key token hash string"><i class="fa-solid fa-copy"></i></button>
+                    </div>
+                </div>
+                <div>
+                    <h5 class="text-xs font-bold uppercase tracking-wider text-gray-400 dark:text-gray-500 mb-2">Member Roll Call</h5>
+                    <div class="space-y-2" id="info-panel-members"></div>
+                </div>
+                <div class="pt-4 space-y-2">
+                    <button onclick="triggerGroupDesertionPipeline()" class="w-full py-2.5 rounded-xl bg-white/5 border border-white/10 dark:bg-black/5 dark:border-black/10 text-gray-300 dark:text-gray-700 text-xs font-medium hover:bg-white/10 transition flex items-center justify-center gap-2" aria-label="Leave this cluster integration">
+                        <i class="fa-solid fa-door-open"></i> Leave Group
+                    </button>
+                    <button id="delete-matrix-btn" onclick="triggerGroupStructuralDeletionPipeline()" class="w-full py-2.5 rounded-xl bg-red-500/10 border border-red-500/20 text-red-400 text-xs font-medium hover:bg-red-500/20 transition flex items-center justify-center gap-2" aria-label="Purge entire channel array">
+                        <i class="fa-solid fa-dumpster-fire"></i> Delete Chat Matrix Channel
+                    </button>
+                </div>
+            </div>
+        </aside>
+    </div>
+
+    <div id="modal-container" class="hidden fixed inset-0 bg-black/60 backdrop-blur-md flex items-center justify-center z-50 p-4" onclick="handleOutsideModalClick(event)">
+        
+        <div id="edit-profile-modal" class="hidden glass-panel max-w-sm w-full p-6 rounded-3xl space-y-4 shadow-2xl" onclick="event.stopPropagation()">
+            <h3 class="text-base font-bold text-white dark:text-gray-900 flex items-center gap-2">
+                <i class="fa-solid fa-user-pen text-indigo-400"></i> Identity Profile Setup
+            </h3>
+            <div class="space-y-3 text-xs">
+                <div>
+                    <label class="text-[11px] uppercase tracking-wider font-bold text-gray-400 dark:text-gray-500 block mb-1">Display Handle</label>
+                    <input type="text" id="input-display-name" class="w-full glass-input p-2.5 rounded-xl text-sm" aria-label="Profile display name text">
+                </div>
+                <div>
+                    <label class="text-[11px] uppercase tracking-wider font-bold text-gray-400 dark:text-gray-500 block mb-1">Unique Alias Identifier</label>
+                    <input type="text" id="input-username" class="w-full glass-input p-2.5 rounded-xl text-sm" aria-label="Profile username textual alias tag">
+                </div>
+                <div>
+                    <label class="text-[11px] uppercase tracking-wider font-bold text-gray-400 dark:text-gray-500 block mb-1">Upload Profile Avatar Image</label>
+                    <div class="flex items-center gap-3 mt-1">
+                        <input type="file" id="profile-img-upload-input" class="hidden" accept="image/*" onchange="processAvatarImageString(this)">
+                        <button type="button" onclick="document.getElementById('profile-img-upload-input').click()" class="py-2 px-3 rounded-xl glass-card text-gray-300 dark:text-gray-700 font-medium hover:text-white dark:hover:text-black transition text-xs flex items-center gap-1.5" aria-label="Select avatar file image asset from directory">
+                            <i class="fa-solid fa-upload"></i> Process Disk File Asset
+                        </button>
+                        <span id="avatar-upload-status" class="text-[10px] text-gray-400 dark:text-gray-500 truncate max-w-[150px]">Synced Publicly</span>
+                    </div>
+                </div>
+                <div>
+                    <label class="text-[11px] uppercase tracking-wider font-bold text-gray-400 dark:text-gray-500 block mb-1">Interface Accent Selection</label>
+                    <input type="color" id="theme-accent-picker" value="#6366f1" onchange="applyCustomThemeAccent(this.value)" class="w-full h-8 bg-transparent border-0 cursor-pointer rounded-lg" aria-label="Color dashboard accent selector hex">
+                </div>
+            </div>
+            <div class="flex gap-2 pt-2 text-xs">
+                <button type="button" onclick="purgeLocalCacheEnvironment()" class="py-2 px-3 rounded-xl bg-red-500/10 border border-red-500/20 text-red-400 font-medium hover:bg-red-500/20 transition" title="Clear cache profiles logs" aria-label="Reset profile node local trace structures completely"><i class="fa-solid fa-dumpster-fire"></i> Reset</button>
+                <button type="button" onclick="closeModal()" class="flex-1 py-2 rounded-xl glass-card text-gray-400 dark:text-gray-600 hover:text-white dark:hover:text-black font-medium transition" aria-label="Dismiss edit modal profile menu">Cancel</button>
+                <button type="button" id="commit-profile-btn" onclick="saveProfileDataEngine()" class="flex-1 py-2 rounded-xl bg-indigo-600 font-medium text-white shadow-lg" aria-label="Save identification properties context parameters">Commit Matrix</button>
+            </div>
+        </div>
+
+        <div id="create-group-modal" class="hidden glass-panel max-w-sm w-full p-6 rounded-3xl space-y-4 shadow-2xl" onclick="event.stopPropagation()">
+            <h3 class="text-base font-bold text-white dark:text-gray-900 flex items-center gap-2">
+                <i class="fa-solid fa-users text-indigo-400"></i> Deploy New Channel Matrix Node Cluster
+            </h3>
+            <div class="space-y-3 text-xs">
+                <div>
+                    <label class="text-[11px] uppercase tracking-wider font-bold text-gray-400 dark:text-gray-500 block mb-1">Cluster Title Namespace</label>
+                    <input type="text" id="input-group-name" placeholder="e.g., Global Dev Center Mesh" class="w-full glass-input p-2.5 rounded-xl text-sm" aria-label="Cluster name identity text">
+                </div>
+                <div>
+                    <label class="text-[11px] uppercase tracking-wider font-bold text-gray-400 dark:text-gray-500 block mb-1">Brief Description Summary Node Deck Context</label>
+                    <input type="text" id="input-group-desc" placeholder="Real-time multi-threaded communication pipeline infrastructure." class="w-full glass-input p-2.5 rounded-xl text-sm" aria-label="Cluster blueprint text overview entry">
+                </div>
+            </div>
+            <div class="flex gap-2 pt-2 text-xs">
+                <button type="button" onclick="closeModal()" class="flex-1 py-2 rounded-xl glass-card text-gray-400 dark:text-gray-600 hover:text-white dark:hover:text-black font-medium transition" aria-label="Cancel cluster creation routing">Cancel</button>
+                <button type="button" id="create-cluster-btn" onclick="window.instantiateGroupClusterNode()" class="flex-1 py-2 rounded-xl bg-indigo-600 font-medium text-white shadow-lg" aria-label="Deploy verification cluster allocation state metadata instance">Deploy Matrix Cluster</button>
+            </div>
+        </div>
+
+        <div id="join-group-modal" class="hidden glass-panel max-w-sm w-full p-6 rounded-3xl space-y-4 shadow-2xl" onclick="event.stopPropagation()">
+            <h3 class="text-base font-bold text-white dark:text-gray-900 flex items-center gap-2">
+                <i class="fa-solid fa-qrcode text-indigo-400"></i> Link Cluster Gateway Token
+            </h3>
+            <div>
+                <label class="text-[11px] uppercase tracking-wider font-bold text-gray-400 dark:text-gray-500 block mb-1">Access Channel Hash Code</label>
+                <input type="text" id="input-join-code" placeholder="e.g., cluster-node-x7y8z9" class="w-full glass-input p-2.5 rounded-xl text-sm" aria-label="Access connection string hash key token input">
+            </div>
+            <div class="flex gap-2 pt-2 text-xs">
+                <button type="button" onclick="closeModal()" class="flex-1 py-2 rounded-xl glass-card text-gray-400 dark:text-gray-600 hover:text-white dark:hover:text-black font-medium transition" aria-label="Cancel group subscription link">Cancel</button>
+                <button type="button" id="join-cluster-btn" onclick="window.joinGroupNodeRegistry()" class="flex-1 py-2 rounded-xl bg-purple-600 font-medium text-white shadow-lg" aria-label="Link up current gateway connection token index parameters">Link Cluster Node</button>
+            </div>
+        </div>
+    </div>
+
+    <audio id="notif-sound-bell" src="https://assets.mixkit.co/active_storage/sfx/2357/2357-84.wav" preload="auto"></audio>
+
+    <script type="module">
+        import { initializeApp } from "https://www.gstatic.com/firebasejs/10.0.0/firebase-app.js";
+        import { getFirestore, collection, addDoc, onSnapshot, query, orderBy, limit, doc, setDoc, getDoc, updateDoc, deleteDoc, serverTimestamp, getDocs, writeBatch, startAfter, limitToLast } from "https://www.gstatic.com/firebasejs/10.0.0/firebase-firestore.js";
+
+        const firebaseConfig = {
+          apiKey: "AIzaSyCLE-XXoY2cxA4WG9tHvMrlR-6yvTcicqM",
+          authDomain: "aether-chat-ccd36.firebaseapp.com",
+          projectId: "aether-chat-ccd36",
+          storageBucket: "aether-chat-ccd36.firebasestorage.app",
+          messagingSenderId: "862261992199",
+          appId: "1:862261992199:web:99ab65c4cc2f5a2dab03a2",
+          measurementId: "G-SEN01GW194"
+        };
+
+        const app = initializeApp(firebaseConfig);
+        const db = getFirestore(app);
+
+        const state = {
+            user: {
+                uid: "", 
+                displayName: "Guest Navigator",
+                username: "guest_matrix",
+                profileImg: "https://images.unsplash.com/photo-1535713875002-d1d0cf377fde?auto=format&fit=crop&w=100&q=80",
+                accent: "#6366f1"
+            },
+            activeGroup: null,
+            infoPanelOpen: false,
+            replyTargetMessageId: null,
+            replyTargetUser: null,
+            replyTargetText: null,
+            editingMessageTargetId: null,
+            currentAttachedMediaDataString: null,
+            currentAttachedMediaFileName: null,
+            currentAttachedMediaFileType: null,
+            currentAttachedMediaFileSize: null,
+            groupMetaListCache: {},
+            lastActiveSelectedMessageIdContext: null,
+            unreadTrackingMatrix: {},
+            isLightModeActive: document.body.classList.contains('light-theme'),
+            isOnline: navigator.onLine,
+            isFirstMessageLoadTrack: true
+        };
+
+        let unsubscribeMessages = null;
+        let unsubscribeGroupListener = null;
+        let activeMessageIdsSet = new Set();
+        let loadedMessagesArray = [];
+        let firstVisibleDocSnapshot = null;
+        let isFetchingOlderBatches = false;
+        let batchPaginationExhausted = false;
+        let searchDebounceTimer = null;
+        let typingTimeoutRef = null;
+        let isTransmittingPayload = false;
+        let virtualThresholdObserver = null;
+        const BATCH_SIZE_LIMIT = 40;
+
+        window.addEventListener('DOMContentLoaded', () => {
+            loadUserProfileAndEnforceUniqueIdentityMatrix();
+            loadInterfaceThemeConfigurationAndAccent();
+            initializeRealtimeGroupMetaStreamRegistry();
+            setupKeyboardInputInterceptorNode();
+            setupGroupAndMessageFilterInterceptors();
+            setupGlobalClickInterceptorToDismissContextMenuOverlays();
+            setupGlobalKeyboardModalDismissal();
+            setupConnectivityEngineListeners();
+            adjustMobileTextareaViewportAdjustment();
+            setupIntersectionObserverVirtualization();
+            setupTypingDetectionStreamer();
+            setupScrollPaginationTrigger();
+            startIntervalTimestampRefresher();
+            window.visualViewport?.addEventListener('resize', handleViewportCorrectionResize);
+            window.visualViewport?.addEventListener('scroll', handleViewportCorrectionResize);
+        });
+
+        function loadUserProfileAndEnforceUniqueIdentityMatrix() {
+            const savedData = localStorage.getItem('AETHER_USER_PROFILE_DATA_STORE_V4');
+            if (savedData) {
+                try {
+                    const parsed = JSON.parse(savedData);
+                    if (parsed.uid) state.user.uid = parsed.uid;
+                    if (parsed.displayName) state.user.displayName = parsed.displayName;
+                    if (parsed.username) state.user.username = parsed.username;
+                    if (parsed.profileImg) state.user.profileImg = parsed.profileImg;
+                    if (parsed.accent) state.user.accent = parsed.accent;
+                } catch(e) { console.error("Cache read error: ", e); }
+            }
+
+            if(!state.user.uid) {
+                state.user.uid = "usr-" + Math.random().toString(36).substring(2, 11);
+                state.user.username = "navigator_" + Math.random().toString(36).substring(2, 6);
+                localStorage.setItem('AETHER_USER_PROFILE_DATA_STORE_V4', JSON.stringify(state.user));
+            }
+            window.syncProfileUI();
+            updateOnlinePresenceRegistry(true);
+        }
+
+        async function updateOnlinePresenceRegistry(statusBool) {
+            if (!state.user.uid || !state.isOnline) return;
+            try {
+                await setDoc(doc(db, "users_presence", state.user.uid), {
+                    displayName: state.user.displayName,
+                    username: state.user.username,
+                    isOnline: statusBool,
+                    lastSeen: serverTimestamp()
+                }, { merge: true });
+            } catch(e) { console.error("Presence execution mismatch: ", e); }
+        }
+
+        function loadInterfaceThemeConfigurationAndAccent() {
+            const themeIcon = document.getElementById('theme-icon');
+            if (state.isLightModeActive) {
+                themeIcon.classList.replace('fa-solid', 'fa-regular');
+                themeIcon.classList.replace('fa-sun', 'fa-sun');
+            } else {
+                themeIcon.classList.replace('fa-regular', 'fa-solid');
+                themeIcon.classList.replace('fa-sun', 'fa-moon');
+            }
+            const storedAccentHex = localStorage.getItem('AETHER_THEME_ACCENT_PERM_HEX') || state.user.accent;
+            applyCustomThemeAccent(storedAccentHex);
+        }
+
+        window.saveProfileDataEngine = function() {
+            const dName = document.getElementById('input-display-name').value.trim();
+            const uName = document.getElementById('input-username').value.trim();
+            
+            if (!dName || !uName) {
+                triggerUIStatusNotificationToast("Error: Fields cannot be blank.");
+                return;
+            }
+            
+            state.user.displayName = sanitizeInputPayloadString(dName);
+            state.user.username = sanitizeInputPayloadString(uName.replace('@', ''));
+            
+            localStorage.setItem('AETHER_USER_PROFILE_DATA_STORE_V4', JSON.stringify(state.user));
+            window.syncProfileUI();
+            updateOnlinePresenceRegistry(true);
+            window.closeModal();
+            triggerUIStatusNotificationToast("Identity credentials committed securely.");
+        }
+
+        window.processAvatarImageString = function(inputElement) {
+            const file = inputElement.files[0];
+            if (!file) return;
+            if (!file.type.startsWith('image/')) {
+                triggerUIStatusNotificationToast("Format Error: Disallowed avatar image asset.");
+                return;
+            }
+
+            document.getElementById('avatar-upload-status').innerText = `Compressing...`;
+            document.getElementById('commit-profile-btn').disabled = true;
+            
+            const fileReader = new FileReader();
+            fileReader.onload = function(event) {
+                const img = new Image();
+                img.onload = function() {
+                    const canvas = document.createElement('canvas');
+                    const ctx = canvas.getContext('2d');
+                    const MAX_DIM = 100;
+                    let w = img.width, h = img.height;
+                    if (w > h) { if (w > MAX_DIM) { h *= MAX_DIM / w; w = MAX_DIM; } }
+                    else { if (h > MAX_DIM) { w *= MAX_DIM / h; h = MAX_DIM; } }
+                    canvas.width = w; canvas.height = h;
+                    ctx.drawImage(img, 0, 0, w, h);
+                    const b64 = canvas.toDataURL('image/jpeg', 0.6); 
+                    state.user.profileImg = b64;
+                    document.getElementById('avatar-upload-status').innerText = `Synced Locally`;
+                    document.getElementById('user-profile-img').src = b64;
+                    document.getElementById('commit-profile-btn').disabled = false;
+                };
+                img.src = event.target.result;
+            };
+            fileReader.readAsDataURL(file);
+        }
+
+        window.purgeLocalCacheEnvironment = function() {
+            if (confirm("Reset current application tracking matrices? This action is completely irreversible.")) {
+                updateOnlinePresenceRegistry(false).then(() => {
+                    localStorage.clear();
+                    window.location.reload();
+                });
+            }
+        }
+
+        window.syncProfileUI = function() {
+            document.getElementById('user-display-name').innerText = state.user.displayName;
+            document.getElementById('user-username').innerText = `@${state.user.username}`;
+            document.getElementById('user-profile-img').src = state.user.profileImg;
+            document.getElementById('input-display-name').value = state.user.displayName;
+            document.getElementById('input-username').value = state.user.username;
+            document.getElementById('theme-accent-picker').value = state.user.accent;
+        }
+
+        window.applyCustomThemeAccent = function(hexColorCode) {
+            if (!/^#[0-9A-F]{6}$/i.test(hexColorCode)) hexColorCode = "#6366f1";
+            state.user.accent = hexColorCode;
+            localStorage.setItem('AETHER_THEME_ACCENT_PERM_HEX', hexColorCode);
+            document.documentElement.style.setProperty('--theme-color', hexColorCode);
+            document.documentElement.style.setProperty('--theme-color-dark', hexColorCode + "cc");
+            document.getElementById('submit-btn-node').style.backgroundColor = hexColorCode;
+        }
+
+        window.toggleTheme = function() {
+            state.isLightModeActive = !state.isLightModeActive;
+            const body = document.body;
+            const themeIcon = document.getElementById('theme-icon');
+            if (state.isLightModeActive) {
+                body.classList.add('light-theme');
+                themeIcon.className = "fa-regular fa-sun text-xs";
+                localStorage.setItem('AETHER_THEME_DARK_LIGHT_PREF', 'light');
+            } else {
+                body.classList.remove('light-theme');
+                themeIcon.className = "fa-solid fa-moon text-xs";
+                localStorage.setItem('AETHER_THEME_DARK_LIGHT_PREF', 'dark');
+            }
+        }
+
+        window.openModal = function(modalId) {
+            document.getElementById('modal-container').classList.remove('hidden');
+            document.getElementById(modalId).classList.remove('hidden');
+            const targetInput = document.getElementById(modalId).querySelector('input');
+            if(targetInput) setTimeout(() => targetInput.focus(), 100);
+        }
+
+        window.closeModal = function() {
+            document.getElementById('modal-container').classList.add('hidden');
+            document.getElementById('edit-profile-modal').classList.add('hidden');
+            document.getElementById('create-group-modal').classList.add('hidden');
+            document.getElementById('join-group-modal').classList.add('hidden');
+        }
+
+        function handleOutsideModalClick(event) {
+            if(event.target === document.getElementById('modal-container')) window.closeModal();
+        }
+
+        function setupGlobalKeyboardModalDismissal() {
+            document.addEventListener('keydown', (e) => {
+                if (e.key === 'Escape') {
+                    window.closeModal();
+                    cancelReplyState();
+                    document.getElementById('emoji-dropdown-box').classList.add('hidden');
+                    document.getElementById('msg-context-menu').style.display = 'none';
+                }
+            });
+        }
+
+        function updateConnectivityStatusUI() {
+            const ind = document.getElementById('connection-indicator');
+            if (!state.isOnline) {
+                ind.className = "fixed top-2 left-1/2 transform -translate-x-1/2 z-50 text-[10px] uppercase font-bold tracking-widest px-3 py-1 rounded-full shadow-md bg-red-500/20 text-red-300 border border-red-500/30";
+                ind.innerHTML = `<i class="fa-solid fa-triangle-exclamation mr-1"></i>Offline`;
+                document.getElementById('submit-btn-node').disabled = true;
+            } else {
+                ind.className = "fixed top-2 left-1/2 transform -translate-x-1/2 z-50 text-[10px] uppercase font-bold tracking-widest px-3 py-1 rounded-full shadow-md bg-emerald-500/20 text-emerald-300 border border-emerald-500/30";
+                ind.innerHTML = `<i class="fa-solid fa-circle-check mr-1"></i>Connected`;
+                document.getElementById('submit-btn-node').disabled = false;
+            }
+        }
+
+        function setupConnectivityEngineListeners() {
+            window.addEventListener('online', () => {
+                state.isOnline = true;
+                updateConnectivityStatusUI();
+                updateOnlinePresenceRegistry(true);
+                triggerUIStatusNotificationToast("Network layer synchronization successfully recovered.");
+            });
+            window.addEventListener('offline', () => {
+                state.isOnline = false;
+                updateConnectivityStatusUI();
+                triggerUIStatusNotificationToast("Telemetry warning: Node alignment running offline.");
+            });
+            updateConnectivityStatusUI();
+        }
+
+        function initializeRealtimeGroupMetaStreamRegistry() {
+            const qMeta = query(collection(db, "groups_meta"), orderBy("createdAt", "desc"));
+            if (unsubscribeGroupListener) unsubscribeGroupListener();
+
+            unsubscribeGroupListener = onSnapshot(qMeta, (snapshot) => {
+                const container = document.getElementById('groups-container');
+                const loader = document.getElementById('groups-loading');
+                container.innerHTML = '';
+                if(loader) container.appendChild(loader);
+                if(loader) loader.classList.add('hidden');
+
+                state.groupMetaListCache = {};
+                if (snapshot.empty) {
+                    container.insertAdjacentHTML('beforeend', `<p id="empty-groups-notice" class="text-xs text-center text-gray-500 mt-4">No groups deployed in matrix.</p>`);
+                    return;
+                }
+
+                snapshot.forEach((docSnap) => {
+                    const id = docSnap.id;
+                    const meta = docSnap.data();
+                    state.groupMetaListCache[id] = meta;
+
+                    const initials = (meta.name || "CC").substring(0, 2).toUpperCase();
+                    const activeClass = state.activeGroup === id ? 'bg-white/5 border-indigo-500/20' : 'border-transparent';
+                    const unreadCount = state.unreadTrackingMatrix[id] || 0;
+                    const unreadBadge = unreadCount > 0 ? `<span class="bg-indigo-500 text-white font-bold px-1.5 py-0.5 rounded-full text-[9px]">${unreadCount}</span>` : '';
+
+                    const card = document.createElement('div');
+                    card.id = `group-card-node-${id}`;
+                    card.className = `group-item flex items-center gap-3 p-3 rounded-2xl border cursor-pointer transition hover:bg-white/5 ${activeClass}`;
+                    card.onclick = () => window.selectActiveGroupClusterNodeChannel(id);
+                    card.innerHTML = `
+                        <div class="w-11 h-11 rounded-xl bg-gradient-to-br from-indigo-600 to-purple-600 flex items-center justify-center text-white font-bold text-sm shadow-md shrink-0">
+                            ${initials}
+                        </div>
+                        <div class="flex-1 min-w-0">
+                            <div class="flex items-center justify-between">
+                                <h3 class="text-sm font-semibold truncate text-white dark:text-gray-900">${escapeHTMLStringLayout(meta.name)}</h3>
+                                ${unreadBadge}
+                            </div>
+                            <p class="text-xs text-indigo-400 dark:text-indigo-600 truncate mt-0.5">${escapeHTMLStringLayout(meta.desc || '')}</p>
+                        </div>
+                    `;
+                    container.appendChild(card);
+                });
+            }, (err) => console.error("Group parsing error: ", err));
+        }
+
+        window.instantiateGroupClusterNode = async function() {
+            if (!state.isOnline) return alert("Operation failed: Alignment state offline.");
+            const nameInput = document.getElementById('input-group-name');
+            const descInput = document.getElementById('input-group-desc');
+            const name = sanitizeInputPayloadString(nameInput.value.trim());
+            const desc = sanitizeInputPayloadString(descInput.value.trim()) || "Mesh communication framework.";
+
+            if (!name) return alert("Validation error: Group namespace unpopulated.");
+
+            const generatedId = 'cluster-node-' + Math.random().toString(36).substring(2, 9);
+            
+            try {
+                const docRef = doc(db, "groups_meta", generatedId);
+                const docSnap = await getDoc(docRef);
+                if (docSnap.exists()) {
+                    triggerUIStatusNotificationToast("Race condition detected: Group collision protected.");
+                    return;
+                }
+
+                await setDoc(docRef, {
+                    name: name,
+                    desc: desc,
+                    createdAt: new Date().toISOString(),
+                    memberCount: 1
+                });
+
+                nameInput.value = '';
+                descInput.value = '';
+                window.closeModal();
+                window.selectActiveGroupClusterNodeChannel(generatedId);
+                triggerUIStatusNotificationToast("Cluster structural array initialized successfully.");
+            } catch(e) {
+                console.error(e);
+                triggerUIStatusNotificationToast("Error deployment tracking allocation index paths.");
+            }
+        }
+
+        window.joinGroupNodeRegistry = async function() {
+            if (!state.isOnline) return alert("Network offline.");
+            const joinInput = document.getElementById('input-join-code');
+            const code = sanitizeInputPayloadString(joinInput.value.trim());
+            if(!code) return;
+
+            try {
+                const targetRef = await getDoc(doc(db, "groups_meta", code));
+                if (targetRef.exists()) {
+                    joinInput.value = '';
+                    window.closeModal();
+                    window.selectActiveGroupClusterNodeChannel(code);
+                } else {
+                    alert("Cluster node identification tracking schema signature mismatch.");
+                }
+            } catch(e) { alert("Gateway connection linking failure."); }
+        }
+
+        window.selectActiveGroupClusterNodeChannel = function(targetClusterId) {
+            if (state.activeGroup === targetClusterId) return;
+            state.activeGroup = targetClusterId;
+            state.unreadTrackingMatrix[targetClusterId] = 0;
+            state.isFirstMessageLoadTrack = true;
+            batchPaginationExhausted = false;
+            loadedMessagesArray = [];
+            firstVisibleDocSnapshot = null;
+
+            document.getElementById('empty-chat-state').classList.add('hidden');
+            const meta = state.groupMetaListCache[targetClusterId] || {name: "Matrix Channel Node", desc: ""};
+            
+            document.getElementById('active-group-name').innerText = meta.name;
+            document.getElementById('active-group-avatar').innerText = (meta.name || "AC").substring(0,2).toUpperCase();
+            document.getElementById('active-group-status').innerText = `Cluster Token Identification: ${targetClusterId}`;
+
+            document.querySelectorAll('.group-item').forEach(el => el.classList.remove('bg-white/5', 'border-indigo-500/20'));
+            const currentCard = document.getElementById(`group-card-node-${targetClusterId}`);
+            if(currentCard) currentCard.classList.add('bg-white/5', 'border-indigo-500/20');
+
+            document.getElementById('sidebar').classList.add('hidden');
+            const chatWin = document.getElementById('chat-window');
+            chatWin.classList.remove('hidden');
+            chatWin.classList.add('flex');
+
+            cancelReplyState();
+            initializeRealtimeChatFeedMessagesStream(targetClusterId);
+            refreshInfoPanelDetailsDisplayContext();
+            setTimeout(() => { document.getElementById('input-message').focus(); }, 150);
+        }
+
+        function initializeRealtimeChatFeedMessagesStream(groupId) {
+            if (unsubscribeMessages) unsubscribeMessages();
+            const feed = document.getElementById('chat-feed');
+            feed.innerHTML = `<div class="absolute inset-0 flex items-center justify-center text-xs text-gray-400"><i class="fa-solid fa-circle-notch animate-spin mr-1.5"></i>Syncing frame buffers logs...</div>`;
+            
+            activeMessageIdsSet.clear();
+            const qMessages = query(collection(db, "groups", groupId, "messages"), orderBy("timestamp", "desc"), limit(BATCH_SIZE_LIMIT));
+
+            unsubscribeMessages = onSnapshot(qMessages, (snapshot) => {
+                if (snapshot.empty && state.isFirstMessageLoadTrack) {
+                    feed.innerHTML = `<div class="absolute inset-0 flex flex-col items-center justify-center text-center opacity-40"><i class="fa-solid fa-folder-open text-2xl mb-2 text-indigo-400"></i><p class="text-xs">Timeline history buffer initialized empty.</p></div>`;
+                    state.isFirstMessageLoadTrack = false;
+                    return;
+                }
+
+                let incrementalDocs = [];
+                snapshot.forEach(d => incrementalDocs.unshift({ id: d.id, data: d.data(), docRef: d }));
+                
+                if (incrementalDocs.length > 0) {
+                    firstVisibleDocSnapshot = incrementalDocs[0].docRef;
+                }
+
+                loadedMessagesArray = incrementalDocs;
+                renderMessageArrayPipeline(false);
+                
+                if (state.isFirstMessageLoadTrack) {
+                    feed.scrollTop = feed.scrollHeight;
+                    state.isFirstMessageLoadTrack = false;
+                }
+            }, (err) => console.error(err));
+        }
+
+        async function loadOlderPaginatedMessagesBatch() {
+            if (isFetchingOlderBatches || batchPaginationExhausted || !state.activeGroup || !firstVisibleDocSnapshot) return;
+            isFetchingOlderBatches = true;
+            
+            const feed = document.getElementById('chat-feed');
+            const previousScrollHeight = feed.scrollHeight;
+            const previousScrollTop = feed.scrollTop;
+
+            const loadingNode = document.createElement('div');
+            loadingNode.className = "text-center py-2 text-xs text-indigo-400 font-mono no-flicker";
+            loadingNode.innerHTML = `<i class="fa-solid fa-circle-notch animate-spin mr-1"></i>Paging upstream block logs...`;
+            feed.insertBefore(loadingNode, feed.firstChild);
+
+            try {
+                const qOlder = query(
+                    collection(db, "groups", state.activeGroup, "messages"),
+                    orderBy("timestamp", "desc"),
+                    startAfter(firstVisibleDocSnapshot),
+                    limit(BATCH_SIZE_LIMIT)
+                );
+                
+                const snap = await getDocs(qOlder);
+                loadingNode.remove();
+
+                if (snap.empty) {
+                    batchPaginationExhausted = true;
+                    isFetchingOlderBatches = false;
+                    return;
+                }
+
+                let olderDocs = [];
+                snap.forEach(d => olderDocs.unshift({ id: d.id, data: d.data(), docRef: d }));
+                
+                firstVisibleDocSnapshot = snap.docs[snap.docs.length - 1];
+                loadedMessagesArray = [...olderDocs, ...loadedMessagesArray];
+                
+                renderMessageArrayPipeline(true);
+                feed.scrollTop = feed.scrollHeight - previousScrollHeight + previousScrollTop;
+            } catch(e) {
+                console.error(e);
+                loadingNode.remove();
+            } finally {
+                isFetchingOlderBatches = false;
+            }
+        }
+
+        function renderMessageArrayPipeline(isPaginationAppendEvent = false) {
+            const feed = document.getElementById('chat-feed');
+            
+            virtualThresholdObserver?.disconnect();
+            feed.innerHTML = '';
+            activeMessageIdsSet.clear();
+
+            let lastRenderedDateStringStr = null;
+
+            loadedMessagesArray.forEach((msgObj, index) => {
+                const data = msgObj.data;
+                const id = msgObj.id;
+                activeMessageIdsSet.add(id);
+
+                let dateObj = data.timestamp ? data.timestamp.toDate() : new Date();
+                let localizedDateStr = dateObj.toLocaleDateString(undefined, { weekday: 'long', month: 'short', day: 'numeric' });
+
+                if (localizedDateStr !== lastRenderedDateStringStr) {
+                    const separator = document.createElement('div');
+                    separator.className = "flex justify-center my-3 opacity-70 date-separator-node no-flicker";
+                    separator.innerHTML = `<span class="text-[10px] uppercase font-bold tracking-widest text-indigo-400 bg-indigo-500/10 px-3 py-0.5 rounded-full border border-indigo-500/20">${localizedDateStr}</span>`;
+                    feed.appendChild(separator);
+                    lastRenderedDateStringStr = localizedDateStr;
+                }
+
+                const isMe = data.senderUidSignatureTokenKey === state.user.uid;
+                const row = document.createElement('div');
+                row.id = `msg-node-wrapper-${id}`;
+                row.className = `flex flex-col ${isMe ? 'items-end' : 'items-start'} space-y-0.5 group/msg-row relative w-full no-flicker py-0.5`;
+                row.setAttribute('data-message-id', id);
+                row.setAttribute('data-msg-text', data.text || '');
+                row.setAttribute('data-sender-name', data.senderName || 'Anonymous');
+                row.setAttribute('data-is-me', isMe ? 'true' : 'false');
+                row.setAttribute('data-timestamp', dateObj.getTime());
+
+                row.addEventListener('contextmenu', (e) => interceptSystemRightClickContextMenuTriggers(e, row));
+                bindMobileLongPressSystemEventInterceptors(row);
+
+                let replyMarkup = '';
+                if (data.replyContextMessageId) {
+                    replyMarkup = `
+                        <div class="mb-1 p-2 rounded-lg bg-black/20 dark:bg-black/10 border-l-2 border-indigo-400 text-[11px] max-w-full truncate opacity-80 flex flex-col pointer-events-none">
+                            <span class="font-bold text-indigo-300 dark:text-indigo-600">@${escapeHTMLStringLayout(data.replyTargetUsernameContextSignature)}</span>
+                            <span class="text-gray-300 dark:text-gray-700 truncate">${escapeHTMLStringLayout(data.replyContextTextPayloadString || '')}</span>
+                        </div>
+                    `;
+                }
+
+                let attachMarkup = '';
+                if (data.attachedAssetPayloadBase64BufferStream) {
+                    if (data.attachedAssetMimeTypeClassKey?.startsWith('image/')) {
+                        attachMarkup = `
+                            <div class="mb-1.5 max-w-xs rounded-xl overflow-hidden border border-white/10 shadow-inner bg-slate-950 flex items-center justify-center relative min-w-[120px] min-h-[80px]">
+                                <img src="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 1 1'%3E%3C/svg%3E" data-src="${data.attachedAssetPayloadBase64BufferStream}" class="w-full max-h-60 object-contain hover:scale-102 transition-all duration-300 cursor-zoom-in fade-in-image" alt="Image payload" onclick="openImageZoomViewer(this.getAttribute('data-src'))" onerror="handleImageLoadFallbackError(this)">
+                            </div>
+                        `;
+                    } else {
+                        attachMarkup = `
+                            <div class="mb-1.5 p-2 rounded-xl bg-black/30 border border-white/5 flex items-center gap-2 text-xs text-indigo-300 hover:text-white transition group/file-btn max-w-xs">
+                                <i class="fa-solid fa-file-arrow-down text-lg text-indigo-400 shrink-0"></i>
+                                <div class="min-w-0 flex-1">
+                                    <p class="font-medium truncate text-white dark:text-gray-900">${escapeHTMLStringLayout(data.attachedAssetFilenameMetaLabel || 'Download Asset File')}</p>
+                                    <p class="text-[9px] text-gray-400">${escapeHTMLStringLayout(data.attachedAssetSizeStringMetric || '')}</p>
+                                </div>
+                                <button onclick="triggerFileAttachmentDownloadPipeline('${data.attachedAssetPayloadBase64BufferStream}', '${sanitizeFilenameString(data.attachedAssetFilenameMetaLabel || 'asset')}')" class="w-7 h-7 rounded-lg bg-indigo-600/20 text-indigo-300 flex items-center justify-center hover:bg-indigo-600 hover:text-white transition ml-1 shrink-0" title="Download payload alignment"><i class="fa-solid fa-download text-[10px]"></i></button>
+                            </div>
+                        `;
+                    }
+                }
+
+                const avatarSrc = data.senderAvatarImageString || 'https://images.unsplash.com/photo-1535713875002-d1d0cf377fde?auto=format&fit=crop&w=80&q=80';
+                const bodyTextProcessed = injectHyperlinkTextParsersWrappers(escapeHTMLStringLayout(data.text));
+                const humanReadableTimeStr = calculateDynamicTimeLabel(dateObj.getTime());
+                const editedLabel = data.isEditedFlagStateRecord ? `<span class="text-[9px] text-gray-500 italic ml-1">(edited)</span>` : '';
+                
+                let statusLabelIcon = '';
+                if (isMe) {
+                    if (data.isFailed) statusLabelIcon = `<i class="fa-solid fa-circle-exclamation text-red-400 ml-1 cursor-pointer" onclick="retryFailedPayloadTransmission('${id}')" title="Delivery sequence fault. Click to retry."></i>`;
+                    else if (data.isSending) statusLabelIcon = `<i class="fa-solid fa-circle-notch animate-spin text-gray-500 ml-1 text-[9px]"></i>`;
+                    else statusLabelIcon = `<i class="fa-solid fa-check-double text-indigo-400 ml-1 text-[9px]" title="Delivered to cloud nodes arrays"></i>`;
+                }
+
+                if (isMe) {
+                    row.innerHTML = `
+                        <div class="flex items-start gap-2 max-w-full justify-end relative">
+                            <div class="flex flex-col items-end min-w-0">
+                                <div class="p-2.5 bubble-sent text-sm leading-relaxed [word-break:break-word]">
+                                    ${replyMarkup}
+                                    ${attachMarkup}
+                                    <p class="whitespace-pre-wrap select-text selection:bg-white/20">${bodyTextProcessed}</p>
+                                </div>
+                                <div class="flex items-center gap-1.5 mt-0.5 text-[9px] text-gray-500 font-medium font-mono px-1">
+                                    <span class="live-timestamp-node" data-time="${dateObj.getTime()}">${humanReadableTimeStr}</span>
+                                    ${editedLabel}
+                                    ${statusLabelIcon}
+                                </div>
+                            </div>
+                            <img src="${avatarSrc}" class="w-6 h-6 rounded-full object-cover border border-white/10 shrink-0 self-start mt-0.5" alt="Avatar">
+                        </div>
+                    `;
+                } else {
+                    row.innerHTML = `
+                        <div class="flex items-start gap-2 max-w-full justify-start relative">
+                            <img src="${avatarSrc}" class="w-6 h-6 rounded-full object-cover border border-white/10 shrink-0 self-start mt-0.5" alt="Avatar">
+                            <div class="min-w-0">
+                                <span class="text-[10px] text-indigo-400 block font-bold mb-0.5 tracking-wide truncate max-w-[160px]">
+                                    ${escapeHTMLStringLayout(data.senderName)} <span class="text-gray-500 font-normal text-[9px] font-mono">@${escapeHTMLStringLayout(data.senderUsername)}</span>
+                                </span>
+                                <div class="p-2.5 bubble-received text-sm text-gray-200 dark:text-gray-800 leading-relaxed dark:bg-black/5 whitespace-pre-wrap [word-break:break-word]">
+                                    ${replyMarkup}
+                                    ${attachMarkup}
+                                    <p class="whitespace-pre-wrap select-text selection:bg-indigo-500/30">${bodyTextProcessed}</p>
+                                </div>
+                                <div class="flex items-center gap-1.5 mt-0.5 text-[9px] text-gray-500 font-medium font-mono px-1">
+                                    <span class="live-timestamp-node" data-time="${dateObj.getTime()}">${humanReadableTimeStr}</span>
+                                    ${editedLabel}
+                                </div>
+                            </div>
+                        </div>
+                    `;
+                }
+
+                feed.appendChild(row);
+                virtualThresholdObserver?.observe(row);
+            });
+
+            initializeLazyLoadedImagesRegistryPipeline();
+        }
+
+        function setupIntersectionObserverVirtualization() {
+            if (!('IntersectionObserver' in window)) return;
+            virtualThresholdObserver = new IntersectionObserver((entries) => {
+                entries.forEach(entry => {
+                    const target = entry.target;
+                    const nestedInnerFrame = target.firstElementChild;
+                    if (!nestedInnerFrame) return;
+                    if (entry.isIntersecting) {
+                        nestedInnerFrame.style.visibility = 'visible';
+                        nestedInnerFrame.style.contentVisibility = 'auto';
+                    } else {
+                        nestedInnerFrame.style.visibility = 'hidden';
+                    }
+                });
+            }, { root: document.getElementById('chat-feed'), threshold: 0.05, rootMargin: '300px 0px' });
+        }
+
+        function setupScrollPaginationTrigger() {
+            const feed = document.getElementById('chat-feed');
+            feed.addEventListener('scroll', () => {
+                if (feed.scrollTop < 60 && !isFetchingOlderBatches && !batchPaginationExhausted) {
+                    loadOlderPaginatedMessagesBatch();
+                }
+            }, { passive: true });
+        }
+
+        function handleImageLoadFallbackError(imgElement) {
+            imgElement.src = "https://images.unsplash.com/photo-1594322436404-5a0526db4d13?auto=format&fit=crop&w=200&q=80";
+            imgElement.className = "w-full max-h-40 object-contain opacity-60";
+            imgElement.onclick = null;
+        }
+
+        window.openImageZoomViewer = function(imgSrcString) {
+            const overlay = document.getElementById('image-zoom-overlay');
+            const targetRender = document.getElementById('zoomed-image-render');
+            targetRender.src = imgSrcString;
+            overlay.classList.remove('hidden');
+            setTimeout(() => { overlay.style.opacity = '1'; }, 10);
+        }
+
+        window.closeImageZoomViewer = function() {
+            const overlay = document.getElementById('image-zoom-overlay');
+            overlay.style.opacity = '0';
+            setTimeout(() => { overlay.classList.add('hidden'); }, 250);
+        }
+
+        window.triggerFileAttachmentDownloadPipeline = function(base64Payload, filename) {
+            const link = document.createElement('a');
+            link.href = base64Payload;
+            link.download = filename;
+            document.body.appendChild(link);
+            link.click();
+            document.body.removeChild(link);
+        }
+
+        function initializeLazyLoadedImagesRegistryPipeline() {
+            if (!('IntersectionObserver' in window)) {
+                document.querySelectorAll('.fade-in-image').forEach(img => {
+                    if (img.getAttribute('data-src')) {
+                        img.src = img.getAttribute('data-src');
+                        img.classList.add('loaded');
+                    }
+                });
+                return;
+            }
+            const lazyImgObserver = new IntersectionObserver((entries, observer) => {
+                entries.forEach(entry => {
+                    if (entry.isIntersecting) {
+                        const img = entry.target;
+                        const src = img.getAttribute('data-src');
+                        if (src) {
+                            img.src = src;
+                            img.addEventListener('load', () => img.classList.add('loaded'), { once: true });
+                        }
+                        observer.unobserve(img);
+                    }
+                });
+            }, { root: document.getElementById('chat-feed'), rootMargin: '150px' });
+
+            document.querySelectorAll('.fade-in-image').forEach(img => lazyImgObserver.observe(img));
+        }
+
+        window.processMediaFile = function(pickerElement) {
+            const file = pickerElement.files[0];
+            if(!file) return;
+            if(file.size > 4 * 1024 * 1024) {
+                alert("Size Limit: File restricted to 4MB max for optimized real-time alignment thresholds.");
+                pickerElement.value = '';
+                return;
+            }
+
+            const previewBar = document.getElementById('media-preview-bar');
+            const imgRender = document.getElementById('file-img-render');
+            const imgContainer = previewBar.querySelector('.dynamic-image-preview');
+
+            document.getElementById('file-name-render').innerText = file.name;
+            document.getElementById('file-size-render').innerText = "Processing asset parameters...";
+            previewBar.classList.remove('hidden');
+
+            const reader = new FileReader();
+            reader.onload = function(e) {
+                if (file.type.startsWith('image/')) {
+                    const img = new Image();
+                    img.onload = function() {
+                        const canvas = document.createElement('canvas');
+                        const ctx = canvas.getContext('2d');
+                        let w = img.width, h = img.height;
+                        const MAX = 600;
+                        if (w > h) { if (w > MAX) { h *= MAX / w; w = MAX; } }
+                        else { if (h > MAX) { w *= MAX / h; h = MAX; } }
+                        canvas.width = w; canvas.height = h;
+                        ctx.drawImage(img, 0, 0, w, h);
+                        
+                        const compressedB64 = canvas.toDataURL('image/jpeg', 0.7);
+                        state.currentAttachedMediaDataString = compressedB64;
+                        state.currentAttachedMediaFileName = sanitizeFilenameString(file.name);
+                        state.currentAttachedMediaFileType = 'image/jpeg';
+                        state.currentAttachedMediaFileSize = calculateHumanReadableByteMetrics(Math.round(compressedB64.length * 3 / 4));
+                        
+                        imgRender.src = compressedB64;
+                        imgContainer.classList.remove('hidden');
+                        document.getElementById('file-size-render').innerText = state.currentAttachedMediaFileSize;
+                    };
+                    img.src = e.target.result;
+                } else {
+                    state.currentAttachedMediaDataString = e.target.result;
+                    state.currentAttachedMediaFileName = sanitizeFilenameString(file.name);
+                    state.currentAttachedMediaFileType = file.type;
+                    state.currentAttachedMediaFileSize = calculateHumanReadableByteMetrics(file.size);
+                    imgContainer.classList.add('hidden');
+                    document.getElementById('file-size-render').innerText = state.currentAttachedMediaFileSize;
+                }
+            };
+            reader.readAsDataURL(file);
+        }
+
+        window.clearMediaIngestion = function() {
+            state.currentAttachedMediaDataString = null;
+            state.currentAttachedMediaFileName = null;
+            state.currentAttachedMediaFileType = null;
+            state.currentAttachedMediaFileSize = null;
+            document.getElementById('media-file-picker').value = '';
+            document.getElementById('media-preview-bar').classList.add('hidden');
+        }
+
+        window.processGlobalFormSubmissionEventPipeline = async function() {
+            if (isTransmittingPayload) return;
+            if (!state.isOnline) {
+                triggerUIStatusNotificationToast("Network error: Link dropped. Dropping message.");
+                return;
+            }
+            if (!state.activeGroup) return;
+
+            const textInput = document.getElementById('input-message');
+            const txtValue = sanitizeInputPayloadString(textInput.value.trim());
+
+            if (!txtValue && !state.currentAttachedMediaDataString) return;
+            isTransmittingPayload = true;
+            document.getElementById('submit-btn-node').disabled = true;
+
+            if (state.editingMessageTargetId) {
+                if (!txtValue) {
+                    isTransmittingPayload = false;
+                    document.getElementById('submit-btn-node').disabled = false;
+                    return;
+                }
+                const targetId = state.editingMessageTargetId;
+                try {
+                    await updateDoc(doc(db, "groups", state.activeGroup, "messages", targetId), {
+                        text: txtValue,
+                        isEditedFlagStateRecord: true
+                    });
+                    cancelReplyState();
+                } catch(e) { triggerUIStatusNotificationToast("Write verification fault."); }
+                finally {
+                    textInput.value = '';
+                    isTransmittingPayload = false;
+                    document.getElementById('submit-btn-node').disabled = false;
+                    adjustMobileTextareaViewportAdjustment();
+                }
+                return;
+            }
+
+            const tempId = "optimistic-node-" + Date.now() + Math.random().toString(36).substring(2, 5);
+            const backupPayloadBlueprint = {
+                senderUidSignatureTokenKey: state.user.uid,
+                senderName: state.user.displayName,
+                senderUsername: state.user.username,
+                senderAvatarImageString: state.user.profileImg,
+                text: txtValue,
+                timestamp: serverTimestamp()
+            };
+
+            if (state.replyTargetMessageId) {
+                backupPayloadBlueprint.replyContextMessageId = state.replyTargetMessageId;
+                backupPayloadBlueprint.replyTargetUsernameContextSignature = state.replyTargetUser;
+                backupPayloadBlueprint.replyContextTextPayloadString = state.replyTargetText;
+            }
+
+            if (state.currentAttachedMediaDataString) {
+                backupPayloadBlueprint.attachedAssetPayloadBase64BufferStream = state.currentAttachedMediaDataString;
+                backupPayloadBlueprint.attachedAssetFilenameMetaLabel = state.currentAttachedMediaFileName;
+                backupPayloadBlueprint.attachedAssetMimeTypeClassKey = state.currentAttachedMediaFileType;
+                backupPayloadBlueprint.attachedAssetSizeStringMetric = state.currentAttachedMediaFileSize;
+            }
+
+            const optimisticObj = {
+                id: tempId,
+                data: {
+                    ...backupPayloadBlueprint,
+                    timestamp: { toDate: () => new Date() },
+                    isSending: true
+                },
+                docRef: null
+            };
+
+            loadedMessagesArray.push(optimisticObj);
+            renderMessageArrayPipeline(false);
+            const feed = document.getElementById('chat-feed');
+            feed.scrollTop = feed.scrollHeight;
+
+            textInput.value = '';
+            cancelReplyState();
+            window.clearMediaIngestion();
+            adjustMobileTextareaViewportAdjustment();
+            broadcastTypingStatusStateSignal(false);
+
+            try {
+                await addDoc(collection(db, "groups", state.activeGroup, "messages"), backupPayloadBlueprint);
+            } catch(err) {
+                console.error("Firestore transmission breakdown: ", err);
+                const matchIndex = loadedMessagesArray.findIndex(m => m.id === tempId);
+                if (matchIndex !== -1) {
+                    loadedMessagesArray[matchIndex].data.isSending = false;
+                    loadedMessagesArray[matchIndex].data.isFailed = true;
+                    renderMessageArrayPipeline(false);
+                }
+            } finally {
+                isTransmittingPayload = false;
+                document.getElementById('submit-btn-node').disabled = false;
+            }
+        }
+
+        window.retryFailedPayloadTransmission = async function(failedMsgId) {
+            const match = loadedMessagesArray.find(m => m.id === failedMsgId);
+            if (!match || !state.isOnline) return;
+
+            loadedMessagesArray = loadedMessagesArray.filter(m => m.id !== failedMsgId);
+            renderMessageArrayPipeline(false);
+
+            isTransmittingPayload = true;
+            try {
+                const cleanPayload = { ...match.data };
+                delete cleanPayload.isSending;
+                delete cleanPayload.isFailed;
+                cleanPayload.timestamp = serverTimestamp();
+                if (cleanPayload.timestamp?.toDate) delete cleanPayload.timestamp;
+
+                await addDoc(collection(db, "groups", state.activeGroup, "messages"), cleanPayload);
+            } catch(e) {
+                triggerUIStatusNotificationToast("Re-transmission channel exception.");
+            } finally {
+                isTransmittingPayload = false;
+            }
+        }
+
+        function interceptSystemRightClickContextMenuTriggers(event, rowNode) {
+            event.preventDefault();
+            const id = rowNode.getAttribute('data-message-id');
+            if (id.startsWith('optimistic-node-')) return;
+
+            const txt = rowNode.getAttribute('data-msg-text');
+            const sender = rowNode.getAttribute('data-sender-name');
+            const isMe = rowNode.getAttribute('data-is-me') === 'true';
+
+            state.lastActiveSelectedMessageIdContext = id;
+            state.replyTargetMessageId = id;
+            state.replyTargetUser = sender;
+            state.replyTargetText = txt;
+
+            const menu = document.getElementById('msg-context-menu');
+            document.getElementById('context-edit-btn').style.display = isMe ? 'block' : 'none';
+            document.getElementById('context-delete-btn').style.display = isMe ? 'block' : 'none';
+
+            menu.style.display = 'block';
+            const wW = window.innerWidth;
+            const wH = window.innerHeight;
+            const mW = menu.offsetWidth || 165;
+            const mH = menu.offsetHeight || 140;
+
+            let left = event.clientX;
+            let top = event.clientY;
+
+            if (left + mW > wW) left = wW - mW - 12;
+            if (top + mH > wH) top = wH - mH - 12;
+
+            menu.style.left = `${left}px`;
+            menu.style.top = `${top}px`;
+        }
+
+        function bindMobileLongPressSystemEventInterceptors(domNode) {
+            let timer = null;
+            domNode.addEventListener('touchstart', (e) => {
+                if (e.touches.length > 1) return;
+                const touch = e.touches[0];
+                timer = setTimeout(() => {
+                    const mockEvent = {
+                        preventDefault: () => e.preventDefault(),
+                        clientX: touch.clientX,
+                        clientY: touch.clientY
+                    };
+                    interceptSystemRightClickContextMenuTriggers(mockEvent, domNode);
+                }, 600);
+            }, { passive: true });
+
+            const clearTimer = () => { if (timer) clearTimeout(timer); };
+            domNode.addEventListener('touchend', clearTimer, { passive: true });
+            domNode.addEventListener('touchmove', clearTimer, { passive: true });
+        }
+
+        function setupGlobalClickInterceptorToDismissContextMenuOverlays() {
+            document.addEventListener('click', () => {
+                const menu = document.getElementById('msg-context-menu');
+                if (menu.style.display === 'block') menu.style.display = 'none';
+            }, { passive: true });
+        }
+
+        window.handleContextReply = function() {
+            document.getElementById('reply-user-label').innerText = `Reply @${state.replyTargetUser}:`;
+            document.getElementById('reply-text-label').innerText = state.replyTargetText;
+            document.getElementById('reply-preview-bar').classList.remove('hidden');
+            state.editingMessageTargetId = null;
+            document.getElementById('input-message').focus();
+        }
+
+        window.handleContextEdit = function() {
+            state.editingMessageTargetId = state.lastActiveSelectedMessageIdContext;
+            const input = document.getElementById('input-message');
+            input.value = state.replyTargetText;
+            document.getElementById('reply-user-label').innerText = `Edit:`;
+            document.getElementById('reply-text-label').innerText = state.replyTargetText;
+            document.getElementById('reply-preview-bar').classList.remove('hidden');
+            input.focus();
+            adjustMobileTextareaViewportAdjustment();
+        }
+
+        window.handleContextCopy = function() {
+            const txt = state.replyTargetText || '';
+            navigator.clipboard.writeText(txt).then(() => {
+                triggerUIStatusNotificationToast("Copied content payload to hardware clipboard layers.");
+            }).catch(() => {
+                const el = document.createElement('textarea');
+                el.value = txt;
+                document.body.appendChild(el); el.select();
+                document.execCommand('copy'); document.body.removeChild(el);
+                triggerUIStatusNotificationToast("Copied content payload.");
+            });
+        }
+
+        window.handleContextDelete = async function() {
+            if (!state.isOnline) return alert("Offline limitation layer active.");
+            if (!state.activeGroup || !state.lastActiveSelectedMessageIdContext) return;
+            if (confirm("Confirm erasure sequence pipeline tasks optimization logs drop mapping?")) {
+                const targetId = state.lastActiveSelectedMessageIdContext;
+                try {
+                    await deleteDoc(doc(db, "groups", state.activeGroup, "messages", targetId));
+                    cancelReplyState();
+                } catch(e) { triggerUIStatusNotificationToast("Deletion transaction fault."); }
+            }
+        }
+
+        window.cancelReplyState = function() {
+            state.replyTargetMessageId = null;
+            state.replyTargetUser = null;
+            state.replyTargetText = null;
+            state.editingMessageTargetId = null;
+            document.getElementById('reply-preview-bar').classList.add('hidden');
+        }
+
+        function setupKeyboardInputInterceptorNode() {
+            const input = document.getElementById('input-message');
+            input.addEventListener('keydown', (e) => {
+                if (e.key === 'Enter' && !e.shiftKey) {
+                    e.preventDefault();
+                    window.processGlobalFormSubmissionEventPipeline();
+                }
+            });
+        }
+
+        function setupTypingDetectionStreamer() {
+            const input = document.getElementById('input-message');
+            input.addEventListener('input', () => {
+                broadcastTypingStatusStateSignal(true);
+                if (typingTimeoutRef) clearTimeout(typingTimeoutRef);
+                typingTimeoutRef = setTimeout(() => {
+                    broadcastTypingStatusStateSignal(false);
+                }, 2000);
+            }, { passive: true });
+        }
+
+        async function broadcastTypingStatusStateSignal(isTypingBool) {
+            if (!state.activeGroup || !state.user.uid || !state.isOnline) return;
+            try {
+                await setDoc(doc(db, "typing_presence", `${state.activeGroup}_${state.user.uid}`), {
+                    groupId: state.activeGroup,
+                    uid: state.user.uid,
+                    username: state.user.username,
+                    isTyping: isTypingBool,
+                    timestamp: serverTimestamp()
+                }, { merge: true });
+            } catch(e) {}
+        }
+
+        function setupGroupAndMessageFilterInterceptors() {
+            document.getElementById('group-search').addEventListener('input', (e) => {
+                const term = e.target.value.toLowerCase().trim();
+                document.querySelectorAll('.group-item').forEach(card => {
+                    const id = card.id.replace('group-card-node-', '');
+                    const meta = state.groupMetaListCache[id];
+                    if (meta && meta.name.toLowerCase().includes(term)) card.classList.remove('hidden');
+                    else card.classList.add('hidden');
+                });
+            }, { passive: true });
+
+            document.getElementById('msg-search-input').addEventListener('input', (e) => {
+                clearTimeout(searchDebounceTimer);
+                searchDebounceTimer = setTimeout(() => {
+                    const term = e.target.value.toLowerCase().trim();
+                    document.querySelectorAll('[data-msg-text]').forEach(row => {
+                        const txt = row.getAttribute('data-msg-text').toLowerCase();
+                        if (term === '' || txt.includes(term)) {
+                            row.style.opacity = '1'; row.style.filter = 'none';
+                        } else {
+                            row.style.opacity = '0.2'; row.style.filter = 'blur(1px)';
+                        }
+                    });
+                }, 150);
+            }, { passive: true });
+        }
+
+        window.appendEmoji = function(emoji) {
+            const input = document.getElementById('input-message');
+            input.value += emoji;
+            document.getElementById('emoji-dropdown-box').classList.add('hidden');
+            input.focus();
+            adjustMobileTextareaViewportAdjustment();
+        }
+
+        window.toggleEmojiDropdown = function(e) {
+            e.stopPropagation();
+            document.getElementById('emoji-dropdown-box').classList.toggle('hidden');
+        }
+
+        window.toggleInfoPanel = function() {
+            const p = document.getElementById('info-panel');
+            state.infoPanelOpen = !state.infoPanelOpen;
+            if (state.infoPanelOpen) { p.classList.remove('w-0'); p.classList.add('w-72'); }
+            else { p.classList.remove('w-72'); p.classList.add('w-0'); }
+        }
+
+        window.backToSidebar = function() {
+            if (unsubscribeMessages) unsubscribeMessages();
+            state.activeGroup = null;
+            document.getElementById('chat-window').classList.replace('flex', 'hidden');
+            document.getElementById('sidebar').classList.remove('hidden');
+        }
+
+        function refreshInfoPanelDetailsDisplayContext() {
+            if(!state.activeGroup) return;
+            const meta = state.groupMetaListCache[state.activeGroup] || {name: "Active Matrix", desc: ""};
+            document.getElementById('info-panel-avatar').innerText = (meta.name || "AC").substring(0,2).toUpperCase();
+            document.getElementById('info-panel-name').innerText = meta.name;
+            document.getElementById('info-panel-desc').innerText = meta.desc || "Secure telemetry log array connection node instance.";
+            document.getElementById('info-panel-count').innerText = `${meta.memberCount || 1} Sync Nodes Tracked`;
+            document.getElementById('info-panel-hash-lbl').innerText = state.activeGroup;
+            
+            const membersRoll = document.getElementById('info-panel-members');
+            if (membersRoll) {
+                membersRoll.innerHTML = `
+                    <div class="flex items-center gap-2.5 text-xs bg-white/5 dark:bg-black/5 p-2 rounded-xl border border-white/5 animate-message">
+                        <img src="${state.user.profileImg}" class="w-6 h-6 rounded-full object-cover border border-white/10 shrink-0" alt="Avatar">
+                        <span class="font-medium text-white dark:text-gray-900 flex-1 truncate">${escapeHTMLStringLayout(state.user.displayName)} <span class="text-[9px] text-gray-400 font-mono">@${escapeHTMLStringLayout(state.user.username)}</span></span>
+                        <span class="text-[8px] bg-indigo-500/20 text-indigo-300 dark:text-indigo-600 px-1 py-0.5 rounded font-bold uppercase shrink-0">You</span>
+                    </div>
+                `;
+            }
+        }
+
+        window.copyJoinCodeHash = function() {
+            if(!state.activeGroup) return;
+            navigator.clipboard.writeText(state.activeGroup).then(() => {
+                triggerUIStatusNotificationToast("Invitation matrix hash duplicated to clipboard successfully.");
+            });
+        }
+
+        window.triggerGroupDesertionPipeline = function() {
+            if (confirm("Disconnect tracking configuration parameters channels loop nodes?")) {
+                resetChatViewportToEmptyMatrixState();
+            }
+        }
+
+        window.triggerGroupStructuralDeletionPipeline = async function() {
+            if (!state.isOnline) return alert("System state offline.");
+            const targetId = state.activeGroup;
+            if (!targetId) return;
+
+            if (confirm("⚠️ CRITICAL SYSTEM DELETION WARNING:\n\nAre you absolutely sure you want to delete this group matrix channel? It will be permanently wiped out from the Firebase database array structures for all connected nodes network across the mesh layer system logs.")) {
+                const btn = document.getElementById('delete-matrix-btn');
+                btn.disabled = true; btn.innerText = "Purging Core Structures Matrices...";
+                try {
+                    if (unsubscribeMessages) unsubscribeMessages();
+                    const batch = writeBatch(db);
+                    const snaps = await getDocs(collection(db, "groups", targetId, "messages"));
+                    snaps.forEach(d => batch.delete(doc(db, "groups", targetId, "messages", d.id)));
+                    batch.delete(doc(db, "groups_meta", targetId));
+                    await batch.commit();
+                    triggerUIStatusNotificationToast("Cluster system schema arrays completely purged.");
+                    resetChatViewportToEmptyMatrixState();
+                } catch(e) { triggerUIStatusNotificationToast("Cascade structural mutation failure."); }
+                finally {
+                    btn.disabled = false; btn.innerText = "Delete Chat Matrix Channel";
+                }
+            }
+        }
+
+        function resetChatViewportToEmptyMatrixState() {
+            state.activeGroup = null;
+            document.getElementById('chat-window').classList.replace('flex', 'hidden');
+            document.getElementById('sidebar').classList.remove('hidden');
+            document.getElementById('empty-chat-state').classList.remove('hidden');
+            if(state.infoPanelOpen) window.toggleInfoPanel();
+            initializeRealtimeGroupMetaStreamRegistry();
+        }
+
+        function triggerUIStatusNotificationToast(textStr) {
+            const old = document.getElementById('system-active-toast-alert');
+            if(old) old.remove();
+            const toast = document.createElement('div');
+            toast.id = 'system-active-toast-alert';
+            toast.className = "fixed bottom-4 right-4 max-w-sm glass-panel text-[11px] text-indigo-300 py-2 px-3 rounded-xl z-[100] shadow-2xl border border-indigo-500/30 font-medium animate-message flex items-center gap-2 no-flicker";
+            toast.innerHTML = `<i class="fa-solid fa-circle-nodes text-indigo-400 animate-spin"></i><span>${escapeHTMLStringLayout(textStr)}</span>`;
+            document.body.appendChild(toast);
+            setTimeout(() => { toast.remove(); }, 3000);
+        }
+
+        function adjustMobileTextareaViewportAdjustment() {
+            const t = document.getElementById('input-message');
+            t.style.height = 'auto';
+            t.style.height = (t.scrollHeight > 100 ? 100 : t.scrollHeight) + 'px';
+        }
+
+        function handleViewportCorrectionResize() {
+            if (!window.visualViewport) return;
+            const mainWin = document.getElementById('main-window');
+            mainWin.style.height = `${window.visualViewport.height}px`;
+            window.scrollTo(0, 0);
+        }
+
+        function startIntervalTimestampRefresher() {
+            setInterval(() => {
+                document.querySelectorAll('.live-timestamp-node').forEach(span => {
+                    const epoch = parseInt(span.getAttribute('data-time'));
+                    if(epoch) span.innerText = calculateDynamicTimeLabel(epoch);
+                });
+            }, 30000);
+        }
+
+        function calculateDynamicTimeLabel(epochMs) {
+            const deltaSec = Math.floor((Date.now() - epochMs) / 1000);
+            if (deltaSec < 10) return "Just now";
+            if (deltaSec < 60) return `${deltaSec}s ago`;
+            const deltaMin = Math.floor(deltaSec / 60);
+            if (deltaMin < 60) return `${deltaMin}m ago`;
+            const deltaHour = Math.floor(deltaMin / 60);
+            if (deltaHour < 24) return `${deltaHour}h ago`;
+            return new Date(epochMs).toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' });
+        }
+
+        function injectHyperlinkTextParsersWrappers(rawStr) {
+            const pattern = /(\b(https?|ftp|file):\/\/[-A-Z0-9+&@#\/%?=~_|!:,.;]*[-A-Z0-9+&@#\/%=~_|])/ig;
+            return rawStr.replace(pattern, (url) => {
+                return `<a href="${url}" target="_blank" rel="noopener noreferrer" class="underline text-indigo-200 hover:text-white transition break-all font-medium select-text">${url}</a>`;
+            });
+        }
+
+        function calculateHumanReadableByteMetrics(bytes) {
+            if (bytes === 0) return '0 Bytes';
+            const k = 1024;
+            const sizes = ['Bytes', 'KB', 'MB'];
+            const i = Math.floor(Math.log(bytes) / Math.log(k));
+            return parseFloat((bytes / Math.pow(k, i)).toFixed(2)) + ' ' + sizes[i];
+        }
+
+        function sanitizeFilenameString(fName) { return fName.replace(/[^a-zA-Z0-9.\-_]/g, '_'); }
+        function sanitizeInputPayloadString(htmlStr) { return htmlStr.replace(/<[^>]*>/g, ''); }
+        function escapeHTMLStringLayout(str) {
+            return String(str || "").replace(/[&<>'"]/g, m => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', "'": '&#39;', '"': '&quot;' }[m] || m));
+        }
+
+        window.addEventListener('beforeunload', () => { updateOnlinePresenceRegistry(false); });
+    </script>
+</body>
+</html>
